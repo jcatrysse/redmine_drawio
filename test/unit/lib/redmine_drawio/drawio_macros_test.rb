@@ -70,6 +70,23 @@ module RedmineDrawio
       assert_nil Macros.normalize_dimension('abc')
     end
 
+    # The size the dialog accepts (isValidDimension in drawio_jstoolbar.js) must be
+    # the size the macro understands: "300 px" used to pass the dialog and then be
+    # ignored by the macro, rendering the diagram at its original width.
+    def test_dialog_and_macro_accept_the_same_dimensions
+      js = File.read(File.expand_path('../../../../assets/javascripts/drawio_jstoolbar.js', __dir__))
+      source = js[%r{function isValidDimension\(value\) \{\s*return value == null \|\| /(.+)/i\.test}m, 1]
+      assert_not_nil source, 'isValidDimension not found in drawio_jstoolbar.js'
+      dialog = Regexp.new(source, Regexp::IGNORECASE)
+
+      ['', '300', '300px', '50%', '12.5%', ' 300 ', '300 px', '50 %', '300 %', 'abc', '300em', '-5', '30 0'].each do |value|
+        accepted_by_dialog = dialog.match?(value)
+        # the dialog trims the value before it is put in the macro
+        understood_by_macro = value.strip.empty? || !Macros.normalize_dimension(value.strip).nil?
+        assert_equal accepted_by_dialog, understood_by_macro, "dialog and macro disagree on #{value.inspect}"
+      end
+    end
+
     def test_macro_drawio_dmsf_with_existing_document
       skip unless Redmine::Plugin.installed?(:redmine_dmsf)
 

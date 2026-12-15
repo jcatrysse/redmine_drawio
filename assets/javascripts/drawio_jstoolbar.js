@@ -99,7 +99,7 @@
      * @return {boolean} true if the value is a valid dimension
      */
     function isValidDimension(value) {
-        return value == null || /^\s*(?:\d+(?:\.\d+)?\s*(?:px|%)?)?\s*$/i.test(value);
+        return value == null || /^\s*(?:\d+(?:\.\d+)?(?:px|%)?)?\s*$/i.test(value);
     }
   
     /**
