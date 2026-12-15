@@ -281,6 +281,34 @@ about 6495a3a elsewhere in this file are history.
   page** (`ViewCustomize.context.user.apiKey`, once the user has a key). With that plugin installed the key
   is in the page again, whatever drawio does. For that plugin's plan.
 
+### Upstream sync 2026-12-15 (master 1.5.10 merged into this branch)
+
+Jan decided on 2026-12-15 to merge `master` (upstream 1.5.5 -> 1.5.10, 15 commits) into `redmine70-migration`.
+Taken: d5880ab and 0920e00 (CWE-798 token), 2451e9b (rbpdf patch only on Redmine < 5, so core's image type
+check is not bypassed), #162 (fieldset in issues), no self-closing of empty elements in inlined SVG, the
+redmine_wysiwyg_editor toolbar fixes, 60fbbf1 (diagram size in px or %, locale key in all 10 locales),
+the DMSF WebDAV token patch (with its tests; DMSF is not installed, so they skip), version 1.5.10.
+Conflicts and how they were resolved:
+
+- `AGENTS.md` (add/add): ours kept (points to CLAUDE.md); upstream's describes a repo without CI or lint.
+- `lib/redmine_drawio/hooks/view_hooks.rb`: upstream's `hash_code` (token in the page) not taken, the
+  editor fetches a fresh token from `POST /drawio/token` (see the 2026-10-14 sync).
+- `assets/javascripts/drawioEditor.js`: ours kept (token fetched before saving); upstream's `authHeaders()`
+  and #162 fieldset fix merged cleanly around it.
+- `lib/redmine_drawio.rb`: both requires; the DMSF patch loads like the other patches (`require File.expand_path`,
+  already how this branch loads its patches on 7.0) and `patch_dmsf_webdav` also runs in `to_prepare`.
+- `lib/redmine_drawio/macros.rb` `adaptSvg`: `normalize_dimension` (px/%) from upstream, the DOCTYPE drop and the
+  allowlist `sanitizeSvg` from this branch, then upstream's "keep empty elements open" step (after the allowlist).
+- `test/unit/lib/redmine_drawio/adapt_svg_test.rb`: both sets of tests; upstream's iframe self-closing test used an
+  `<iframe>` inside `<body>`, which the allowlist removes, so it now uses an empty `<div>` and a second test pins
+  that an iframe is removed without swallowing the markup after it.
+- `test/integration/api_token_test.rb` and `dmsf_webdav_test.rb` (re-added by master) read the token from the page
+  (`hashCode`); they now fetch it with `POST /drawio/token`, the way the editor does.
+- `config/locales`: upstream added `drawio_dlg_dimension_hint` to en and it only; added to the other 8 locales.
+
+Tests 2026-12-15, 7.0-stable-GEOxyz, PostgreSQL 16.15, Ruby 3.3.6: 96 runs, 419 assertions, 0 failures,
+0 errors, 10 skips (DMSF not installed); rspec 2 examples, 0 failures; e2e 17 scripts, 0 problems.
+
 ### Decided by Jan (2026-10-07)
 
 Source: `docs/DECISIONS-2026-10-07.md` (`b29fd43`), answers given in the coordinating session.

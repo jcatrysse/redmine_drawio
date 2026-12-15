@@ -1,7 +1,63 @@
 # Changelog
 
 
-## development (unreleased)
+## v1.5.10 (2026-12-05)
+
+### New
+
+* Drawio buttons in the visual editor of redmine_wysiwyg_editor 0.202+ (TinyMCE 5+) [Vincent]
+
+### Fix
+
+* Do not self-close empty HTML elements in inlined SVG diagrams. [Vincent]
+
+* Do not bypass the image type check of Redmine core. [Vincent]
+
+
+## v1.5.9 (2026-11-21)
+
+### Fix
+
+* Visual editor toolbar broken with redmine_wysiwyg_editor 0.100+ (TinyMCE 5+) [Vincent]
+
+
+## v1.5.8 (2026-11-10)
+
+### Fix
+
+* Fixed fieldset overwrite in issues (fixes #162) [Michele Tessaro]
+
+
+## v1.5.7 (2026-11-07)
+
+### Fix
+
+* Fixed fieldset corruption (fixes #162) [Michele Tessaro]
+
+  While updating an attachment, the code that incremented the number of attachments on a page encountered an excessive number of `fieldset` tags on the page.
+
+
+## v1.5.6 (2026-10-23)
+
+### New
+
+* Diagram sizes now accepts percentage (implements #164) [Michele Tessaro]
+
+### Fix
+
+* Fixed CWE-798 (fixes #161) [Michele Tessaro]
+
+  Fixed an hardcoded password badly obfuscated, needed to save diagrams.
+
+* Remove hardcoded secret in view_hooks.rb. [anupamme]
+
+  The user's Redmine API key is encoded using Base64 with a trivial string reversal and embedded directly in client-side JavaScript rendered on every wiki and issue page
+  Addresses CWE-798
+
+* Diff in Redmine repositories throws 404. [Jan Catrysse]
+
+
+## v1.5.5 (2026-06-28)
 
 ### Fix
 

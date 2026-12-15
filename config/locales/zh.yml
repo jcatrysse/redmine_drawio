@@ -12,6 +12,7 @@ zh:
   drawio_dlg_diagName: "图形名称"
   drawio_dlg_diagType: "图形格式"
   drawio_dlg_size: "宽度"
+  drawio_dlg_dimension_hint: "例如 300 或 50%"
   drawio_dlg_toolbar_autohide: "隐藏工具栏"
   drawio_dlg_lightbox: "使用Lightbox"
   drawio_dlg_layers: "初始图层"

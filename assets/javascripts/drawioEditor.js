@@ -374,6 +374,7 @@ function editDiagram(image, resource, isDmsf, pageName, originalName) {
                 type       : 'PUT',
                 dataType   : 'text',
                 mimeType   : 'text/plain', // Fixes a "non well-formed" message in the Firefox console
+                headers    : authHeaders(),
                 processData: false,
                 contentType: type,
                 data       : imageData,
@@ -506,8 +507,10 @@ function editDiagram(image, resource, isDmsf, pageName, originalName) {
                                 );
                                 // add the new attachment to the attachments list
                                 attachTable.append(lastRowHtml);
-                                // increment the number of attachments
-                                var numAttachs = $("fieldset legend");
+                                // increment the number of attachments, find te exact legend tag
+                                var numAttachs = attachTable
+                                        .closest('fieldset')
+                                        .children('legend');
                                 numAttachs.text(numAttachs.text().replace(/\d+/, function(match) {
                                     return Number(match)+1;
                                 }));

@@ -12,6 +12,7 @@ ja:
   drawio_dlg_diagName: "ダイアグラム名"
   drawio_dlg_diagType: "ファイル形式"
   drawio_dlg_size: "幅"
+  drawio_dlg_dimension_hint: "例: 300 または 50%"
   drawio_dlg_toolbar_autohide: "Hide toolbar"
   drawio_dlg_lightbox: "Use LightBox"
   drawio_dlg_layers: "Inizial layers"

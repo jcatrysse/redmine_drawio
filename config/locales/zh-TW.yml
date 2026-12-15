@@ -12,6 +12,7 @@ zh-TW:
   drawio_dlg_diagName: "流程圖檔名"
   drawio_dlg_diagType: "流程圖格式"
   drawio_dlg_size: "寬度"
+  drawio_dlg_dimension_hint: "例如 300 或 50%"
   drawio_dlg_toolbar_autohide: "Hide toolbar"
   drawio_dlg_lightbox: "Use LightBox"
   drawio_dlg_layers: "Inizial layers"

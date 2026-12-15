@@ -12,6 +12,7 @@ es:
   drawio_dlg_diagName: "Nombre del diagrama"
   drawio_dlg_diagType: "Formato del diagrama"
   drawio_dlg_size: "Ancho"
+  drawio_dlg_dimension_hint: "p. ej. 300 o 50%"
   drawio_dlg_toolbar_autohide: "Ocultar barra de herramientas"
   drawio_dlg_lightbox: "Usar LightBox"
   drawio_dlg_layers: "Capas iniciales"

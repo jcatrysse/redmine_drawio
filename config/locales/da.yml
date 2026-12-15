@@ -12,6 +12,7 @@ da:
   drawio_dlg_diagName: "Diagram-titel"
   drawio_dlg_diagType: "Diagram-format"
   drawio_dlg_size: "Bredde"
+  drawio_dlg_dimension_hint: "fx. 300 eller 50%"
   drawio_dlg_toolbar_autohide: "Hide toolbar"
   drawio_dlg_lightbox: "Use LightBox"
   drawio_dlg_layers: "Inizial layers"

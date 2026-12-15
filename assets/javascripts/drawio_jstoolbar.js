@@ -93,6 +93,16 @@
     }
   
     /**
+     * Check that a size value is valid: empty, or a number optionally
+     * followed by 'px' or '%' (e.g. '', '300', '300px', '50%').
+     * @param value The value to check
+     * @return {boolean} true if the value is a valid dimension
+     */
+    function isValidDimension(value) {
+        return value == null || /^\s*(?:\d+(?:\.\d+)?\s*(?:px|%)?)?\s*$/i.test(value);
+    }
+  
+    /**
      * Find where starts the expectedMacro and returs its parameters.<br/>
      * It expects that the cursor is positioned inside the macro.<br/>
      * The macro header (the opening brackets, the macro name and the
@@ -162,7 +172,52 @@
     }
   
     /**
-     * Add buttons to tinymce toolbar when editor is running.
+     * Get the URL of the background image of a CSS class, as resolved by the
+     * browser from drawioEditor.css (asset paths differ between Redmine versions).
+     */
+    function cssBackgroundUrl(className) {
+        var el = $('<span>').addClass(className).hide().appendTo('body');
+        var m = /url\(["']?(.*?)["']?\)/.exec(el.css('background-image'));
+
+        el.remove();
+        return m ? m[1] : null;
+    }
+
+    /**
+     * Add buttons to the toolbar of the redmine_wysiwyg_editor plugin 0.202+
+     * (TinyMCE 5+), where buttons must be registered before the editor is rendered;
+     * older versions ignore window.RedmineWysiwygEditorExtensions.
+     */
+    function registerWysiwygExtension() {
+        var buttons = [
+            {name: 'drawio_attach', enabled: true},
+            {name: 'drawio_dmsf'  , enabled: Drawio.settings.DMSF}
+        ].filter(function(b) { return b.enabled; });
+
+        (window.RedmineWysiwygEditorExtensions = window.RedmineWysiwygEditorExtensions || []).push({
+            toolbar: buttons.map(function(b) { return b.name; }).join(' '),
+            setup: function(editor) {
+                buttons.forEach(function(b) {
+                    var url = cssBackgroundUrl('jstb_'+b.name);
+
+                    if(url)
+                        editor.ui.registry.addIcon(b.name, '<svg width="24" height="24"><image href="'+url+'" x="4" y="4" width="16" height="16"/></svg>');
+
+                    editor.ui.registry.addButton(b.name, {
+                        icon    : url ? b.name : undefined,
+                        text    : url ? undefined : 'Drawio',
+                        tooltip : Drawio.strings[b.name+'_title'],
+                        onAction: function() {
+                            openMacroDialog(dlg, getTinymceEditorAdapter(editor), b.name);
+                        }
+                    });
+                });
+            }
+        });
+    }
+
+    /**
+     * Add buttons to the TinyMCE 4 toolbar when editor is running.
      */
     function updateTinyMCEToolbar() {
         // See https://stackoverflow.com/questions/36411839/proper-way-of-modifying-toolbar-after-init-in-tinymce
@@ -174,7 +229,7 @@
 
                 editor.addButton('drawio_attach', {
                     title : Drawio.strings['drawio_attach_title'],
-                    image : imgPath+'/jstb_drawio_attach.png',
+                    image : cssBackgroundUrl('jstb_drawio_attach') || imgPath+'/jstb_drawio_attach.png',
                     onclick: function() {
                         openMacroDialog(dlg, getTinymceEditorAdapter(editor), 'drawio_attach');
                     }
@@ -184,7 +239,7 @@
                 if(Drawio.settings.DMSF) {
                     editor.addButton('drawio_dmsf', {
                         title: Drawio.strings['drawio_dmsf_title'],
-                        image: imgPath+'/jstb_drawio_dmsf.png',
+                        image: cssBackgroundUrl('jstb_drawio_dmsf') || imgPath+'/jstb_drawio_dmsf.png',
                         onclick: function() {
                             openMacroDialog(dlg, getTinymceEditorAdapter(editor), 'drawio_dmsf');
                         }
@@ -208,14 +263,14 @@
             var diagType  = $('input[name=drawio_diagType]:checked').val();
             var size      = $('#drawio_size').val();
             
-            if(diagName != '' && size.match(/^\d*$/) && $("#drawio_form")[0].reportValidity()) {
+            if(diagName != '' && isValidDimension(size) && $("#drawio_form")[0].reportValidity()) {
                 // Add/replace file extension
                 diagName = diagName.replace(/^(.*?)(?:\.\w{3,6})?$/, '$1.'+diagType);
 
                 var options = [diagName];
                 
-                if(/^\d+$/.test(size))
-                    options.push('size='+size);
+                if(size.trim() != '')
+                    options.push('size='+size.trim());
                 
                 if(diagType === 'xml' || diagType === 'drawio') {
                     var tbAutoHide  = $("#drawio_tbautohide").is(":checked");
@@ -356,10 +411,14 @@
             }
         });
         
-        // Support for the redmine_wysiwyg_editor plugin
-        if(typeof tinymce !== 'undefined') 
+        // Support for the redmine_wysiwyg_editor plugin up to 0.34 (TinyMCE 4)
+        if(typeof tinymce !== 'undefined' && tinymce.majorVersion === '4')
             updateTinyMCEToolbar();
     });
+
+    // Support for the redmine_wysiwyg_editor plugin 0.202+ (TinyMCE 5+);
+    // registered now, as the editor may be created before the document is ready
+    registerWysiwygExtension();
     
     // Initialize the jsToolBar object; called explicitly after the jsToolBar has been created
     Drawio.initToolbar = function() {

@@ -152,5 +152,60 @@ module RedmineDrawio
       assert_not_includes result, 'DOCTYPE'
     end
 
+    # A pixel size is applied to the root svg tag and the height is removed
+    def test_applies_pixel_size
+      svg = '<svg xmlns="x" width="203px" height="74px"><rect width="200"/></svg>'
+      result = Macros.adaptSvg(svg, '300px')
+      assert_includes result, 'viewBox="0 0 203 74"'
+      assert_includes result, 'width="300px"'
+      assert_not_includes result, 'width="203px"'
+      assert_not_includes result, 'height="74px"'
+    end
+
+    # A percentage size is applied to the root svg tag and the height is removed
+    def test_applies_percentage_size
+      svg = '<svg xmlns="x" width="203px" height="74px"><rect width="200"/></svg>'
+      result = Macros.adaptSvg(svg, '50%')
+      assert_includes result, 'viewBox="0 0 203 74"'
+      assert_includes result, 'width="50%"'
+      assert_not_includes result, 'width="203px"'
+      assert_not_includes result, 'height="74px"'
+    end
+
+    # The HTML parser treats `<div ... />` as an unclosed opening tag that
+    # swallows the rest of the SVG (upstream tested this with an iframe; the
+    # allowlist now removes iframes, so an allowed element is used here)
+    def test_does_not_self_close_empty_html_elements
+      svg = '<svg xmlns="http://www.w3.org/2000/svg">' \
+            '<foreignObject><div xmlns="http://www.w3.org/1999/xhtml"></div></foreignObject>' \
+            '<text x="0" y="0">trailing</text>' \
+            '</svg>'
+      result = Macros.adaptSvg(svg, nil)
+      assert_no_match(%r{<div[^>]*/>}, result, 'empty div must not be self-closed')
+      assert_includes result, '</div>'
+      assert_includes result, 'trailing', 'trailing markup must survive serialization'
+    end
+
+    # An iframe never reaches the page, so it cannot swallow anything either
+    def test_removes_iframe_without_swallowing_trailing_markup
+      svg = '<svg xmlns="http://www.w3.org/2000/svg">' \
+            '<foreignObject><iframe src="https://example.org/"></iframe></foreignObject>' \
+            '<text x="0" y="0">trailing</text>' \
+            '</svg>'
+      result = Macros.adaptSvg(svg, nil)
+      assert_no_match(/iframe/, result)
+      assert_includes result, 'trailing'
+    end
+
+    # The HTML parser reads `</br>` as a second line break
+    def test_keeps_void_elements_self_closed
+      svg = '<svg xmlns="http://www.w3.org/2000/svg">' \
+            '<foreignObject><div xmlns="http://www.w3.org/1999/xhtml">line 1<br/>line 2</div></foreignObject>' \
+            '</svg>'
+      result = Macros.adaptSvg(svg, nil)
+      assert_includes result, 'line 1<br/>line 2'
+      assert_not_includes result, '</br>'
+    end
+
   end
 end
