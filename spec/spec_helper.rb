@@ -10,8 +10,26 @@ ENV['RAILS_ENV'] ||= 'test'
 require File.expand_path('../../../config/environment', __dir__)
 require 'rspec/rails'
 require 'capybara/rspec'
+require 'capybara/selenium/driver'
+require 'capybara/selenium/driver_specializations/chrome_driver'
 
 module RedmineDrawio
+  # Capybara 3.40.0 resets a session by clearing the storage of origin "*", which Chrome 158
+  # and later refuse: every example after the first browser one then fails. Same workaround as
+  # Redmine's test/application_system_test_case.rb; without effect once Capybara stops sending "*".
+  module ClearStorageWithoutWildcardOrigin
+    private
+
+    def execute_cdp(cmd, params = {})
+      return super unless cmd == 'Storage.clearDataForOrigin' && params[:origin] == '*'
+
+      types = params[:storageTypes].to_s.split(',')
+      super('Network.clearBrowserCookies') if types.delete('cookies')
+      origin = Capybara.current_session.server&.base_url
+      super(cmd, params.merge(origin: origin, storageTypes: types.join(','))) if origin && types.any?
+    end
+  end
+
   module SystemSpecHelper
     def log_user(login, password)
       visit '/login'
@@ -22,6 +40,8 @@ module RedmineDrawio
     end
   end
 end
+
+Capybara::Selenium::Driver::ChromeDriver.prepend(RedmineDrawio::ClearStorageWithoutWildcardOrigin)
 
 RSpec.configure do |config|
   fixtures = Rails.root.join('test/fixtures').to_s
