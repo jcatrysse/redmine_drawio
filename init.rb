@@ -18,5 +18,6 @@ Redmine::Plugin.register :redmine_drawio do
 end
 
 unless Redmine::Plugin.installed?(:easy_extensions)
-  require_relative 'after_init'
+  # load, not require: a reload in development runs this file again
+  load File.expand_path('after_init.rb', __dir__)
 end
