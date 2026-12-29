@@ -1,0 +1,30 @@
+# Dutch strings go here for Rails i18n
+nl:
+  drawio_url: URL van de Draw.io-service
+  drawio_service_url_hint: URL van uw lokale installatie van de service. Vul %{value} in om de onlineservice te gebruiken
+  drawio_svg_enabled: SVG-diagrammen inschakelen
+  drawio_svg_enabled_hint: "LET OP: ingesloten SVG-diagrammen kunnen tot XSS-beveiligingsproblemen (Cross Site Scripting) leiden"
+  drawio_mathjax: Wiskundige symbolen in SVG
+  drawio_mathjax_hint: Ondersteuning voor wiskundige symbolen in SVG-diagrammen inschakelen
+  drawio_mathjax_url: URL van de MathJax-bibliotheek
+  drawio_mathjax_url_hint: "Bibliotheek voor wiskundige symbolen. Standaardwaarde: %{value}"
+  drawio_dlg_title: Diagram definiëren
+  drawio_dlg_diagName: Naam van het diagram
+  drawio_dlg_diagType: Formaat van het diagram
+  drawio_dlg_size: Breedte
+  drawio_dlg_dimension_hint: bv. 300 of 50%
+  drawio_dlg_toolbar_autohide: Werkbalk verbergen
+  drawio_dlg_lightbox: LightBox gebruiken
+  drawio_dlg_layers: Beginlagen
+  drawio_dlg_page: Beginpagina
+  drawio_dlg_hiligh: Kleur van hyperlinks
+  drawio_dlg_zoom: Zoomknoppen
+  drawio_dlg_initialZoom: Beginzoom
+  drawio_warning_api_needs_to_be_enabled: Om drawio-diagrammen op te slaan moet u de REST API inschakelen in %{path}.
+  field_drawio_ui: Drawio-interface
+  label_drawio_ui_default: Standaard
+  label_drawio_ui_atlas: Atlas
+  label_drawio_ui_simple: Eenvoudig
+  label_drawio_ui_minimal: Minimaal
+  label_drawio_ui_sketch: Schets
+  note_drawio_ui_demo_html: Overzicht van de thema's <a href="%{link}">%{link}</a>.
