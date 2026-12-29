@@ -5,6 +5,17 @@ require File.expand_path('../test_helper', __dir__)
 # The texts of the languages that are kept complete
 class TranslationsTest < ActiveSupport::TestCase
   LANGUAGES = %w[nl de es].freeze
+  TEXTS = {
+    'de' => {
+      'drawio_dlg_initialZoom' => 'Anfangszoom'
+    }
+  }.freeze
+
+  TEXTS.each do |locale, texts|
+    define_method("test_#{locale}_texts_are_translated") do
+      texts.each { |key, text| assert_equal text, ::I18n.t(key, locale: locale), key }
+    end
+  end
 
   def test_the_languages_have_every_english_text_with_its_interpolations
     wrong = LANGUAGES.index_with { |locale| differences(texts('en'), texts(locale)) }
