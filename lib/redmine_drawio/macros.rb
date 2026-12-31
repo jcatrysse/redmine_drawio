@@ -398,18 +398,9 @@ EOF
             def adaptSvg(svg, size = nil)
                 # Parse SVG as XML to sanitize XSS vectors
                 doc = Nokogiri::XML::DocumentFragment.parse(svg)
-                doc.xpath('.//*').select { |n| n.name.casecmp('script').zero? }.each(&:remove)
-                doc.xpath('.//*').each do |node|
-                    node.attribute_nodes.each do |attr|
-                        if attr.name =~ /\Aon/i
-                            attr.remove
-                        elsif attr.value.strip =~ /\Ajavascript:/i
-                            attr.value = '#'
-                        end
-                    end
-                end
+                sanitizeSvg(doc)
                 # The SVG is inlined in an HTML page, where HTML elements (inside
-                # <foreignObject>) are not closed by `/>`: an empty `<iframe/>` would
+                # <foreignObject>) are not closed by `/>`: an empty `<div/>` would
                 # swallow the rest of the page. Keep empty elements open/closed, except
                 # void ones such as <br/>, which `</br>` would turn into a second <br>.
                 doc.xpath('.//*[not(node())]').each do |node|
@@ -454,23 +445,93 @@ EOF
                 localSvg
             end
 
+            # Elements an SVG diagram may contain: SVG shapes, text, gradients, filters and
+            # the XHTML that diagrams.net puts in foreignObject for labels. Anything else
+            # (script, animate, set, iframe, object, embed, ...) is removed with its content.
+            SVG_ALLOWED_ELEMENTS = %w[
+                svg g defs desc title metadata symbol use switch style
+                path rect circle ellipse line polyline polygon text tspan textpath image
+                lineargradient radialgradient stop pattern clippath mask marker
+                filter feblend fecolormatrix fecomponenttransfer fecomposite feconvolvematrix
+                fediffuselighting fedisplacementmap fedistantlight fedropshadow feflood
+                fefunca fefuncb fefuncg fefuncr fegaussianblur feimage femerge femergenode
+                femorphology feoffset fepointlight fespecularlighting fespotlight fetile feturbulence
+                foreignobject
+                div span p br b strong i em u s strike sub sup font a ul ol li dl dt dd
+                table thead tbody tfoot tr td th caption col colgroup hr pre code blockquote
+                h1 h2 h3 h4 h5 h6 img
+                small big center tt ins del mark kbd samp var cite q mjx-container
+            ].freeze
+            # Attributes that hold a URL: only fragments, http(s), mailto, relative URLs and
+            # data: images are kept
+            SVG_URL_ATTRIBUTES = %w[href src action formaction background poster data].freeze
+            SVG_SAFE_URL = %r{\A(?:\#|https?:|mailto:|data:image/(?:png|jpe?g|gif|webp);|[^:]*\z)}i
+            SVG_UNSAFE_CSS = /javascript:|vbscript:|expression\s*\(|behavior\s*:|-moz-binding|@import/i
+
+            def sanitizeSvg(doc)
+                # A browser reads comments, processing instructions and CDATA by other rules
+                # than the XML parser. The text of a CDATA section, often a style sheet, stays.
+                doc.traverse do |node|
+                    if node.cdata?
+                        node.replace(Nokogiri::XML::Text.new(node.content, doc.document))
+                    elsif node.comment? || node.processing_instruction?
+                        node.remove
+                    end
+                end
+                doc.xpath('.//*').each do |node|
+                    # The body around a label would give its attributes to the body of the page
+                    node.name = 'div' if node.name.casecmp('body').zero?
+                    if !SVG_ALLOWED_ELEMENTS.include?(node.name.downcase) ||
+                       (node.name.casecmp('style').zero? && node.content =~ SVG_UNSAFE_CSS)
+                        node.remove
+                        next
+                    end
+                    node.attribute_nodes.each do |attr|
+                        name  = attr.name.downcase.split(':').last # xlink:href, with or without a bound prefix
+                        # browsers ignore whitespace and control characters inside a scheme
+                        value = attr.value.gsub(/[\x00-\x20\x7f]/, '')
+                        if name.start_with?('on') ||
+                           (SVG_URL_ATTRIBUTES.include?(name) && value !~ SVG_SAFE_URL) ||
+                           # <use> copies its target into the page: only from the diagram itself
+                           (node.name.casecmp('use').zero? && name == 'href' && !value.start_with?('#')) ||
+                           (name == 'style' && attr.value =~ SVG_UNSAFE_CSS)
+                            attr.remove
+                        end
+                    end
+                end
+                doc
+            end
+
+            # The attributes in which drawioEditor.js finds what to edit
+            def editorAttributes(diagramName, title, saveName, isDmsf)
+                {
+                    'data-drawio-file'     => saveName,
+                    'data-drawio-original' => diagramName,
+                    'data-drawio-page'     => js_safe(title),
+                    'data-drawio-dmsf'     => isDmsf
+                }
+            end
+
+            def htmlAttributes(attributes)
+                attributes.map { |name, value| " #{name}=\"#{ERB::Util.html_escape(value)}\"" }.join
+            end
+
             def encapsulateSvg(svg, inlineStyle, diagramName, title, saveName, isDmsf)
-                dblClick = ""
+                editor   = ""
                 tooltip  = ""
                 style    = ""
                 style    = " style='#{inlineStyle}'" unless inlineStyle.blank?
 
                 unless saveName.nil?
-                    tagType  = if DrawioSettings.svg_enabled? then 'svg' else 'img' end
-                    dblClick = " ondblclick=\"editDiagram($(this).find('#{tagType}')[0],'#{saveName}',#{isDmsf}, '#{RedmineDrawio::Macros.js_safe(title)}', '#{diagramName}');\""
+                    editor   = htmlAttributes(editorAttributes(diagramName, title, saveName, isDmsf))
                     tooltip  = " title='Double click to edit diagram'"
                     style    = " style='#{inlineStyle}cursor:pointer'"
                 end
 
                 if DrawioSettings.svg_enabled?
-                    "<span class='drawioDiagram'#{style}#{tooltip}#{dblClick}>#{svg.force_encoding("UTF-8")}</span>".html_safe
+                    "<span class='drawioDiagram'#{style}#{tooltip}#{editor}>#{svg.force_encoding("UTF-8")}</span>".html_safe
                 else
-                    "<span class='drawioDiagram'#{style}#{tooltip}#{dblClick}><img src='data:image/svg+xml;base64,#{Base64.strict_encode64(svg.force_encoding("UTF-8"))}'></span>".html_safe
+                    "<span class='drawioDiagram'#{style}#{tooltip}#{editor}><img src='data:image/svg+xml;base64,#{Base64.strict_encode64(svg.force_encoding("UTF-8"))}'></span>".html_safe
                 end
             end
 
@@ -486,26 +547,29 @@ EOF
                                     :title      => "Double click to edit diagram",
                                     :class      => "drawioDiagram",
                                     :style      => "#{inlineStyle}cursor:pointer;",
-                                    :ondblclick => "editDiagram(this,'#{saveName}', #{isDmsf}, '#{RedmineDrawio::Macros.js_safe(title)}', '#{diagramName}');")
+                                    **editorAttributes(diagramName, title, saveName, isDmsf))
                 end
             end
 
             def encapsulateXml(graphOpts, inlineStyle, diagramName, title, saveName, isDmsf)
                 randomId = 'dg_'+('a'..'z').to_a.shuffle[0,8].join
 
+                editor   = ""
+
                 unless saveName.nil?
+                    editor = htmlAttributes(editorAttributes(diagramName, title, saveName, isDmsf))
                     # Diagram is editable, add toolbar declarations for editing
                     graphOpts['toolbar'] = "#{graphOpts['toolbar']} edit"
                     graphOpts['toolbar-buttons'] = {
                         'edit' => {
                             'title'   => 'Edit',
-                            'handler' => "(function(){editDiagram($('##{randomId}'),'#{saveName}', #{isDmsf}, '#{RedmineDrawio::Macros.js_safe(title)}', '#{diagramName}');})",
+                            'handler' => "(function(){editDiagramOf($('##{randomId}')[0]);})",
                             'image'   => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABUAAAAVCAQAAAADHm0dAAAAbUlEQVQoz93NoRGAMBAAwXNIZCQlUEZKoQRkOqAESqAEJBIZiURGYh/DhKjPS4bTO3Pw2TwrK2MdOhKCIAQdtkD/4KTBwEGX8aVBQQq86LDErgZfbIAKHayw4bTOvRXCZIUQM9x1CBtCZMbzi25WtlGUbURavAAAAABJRU5ErkJggg==',
                         }
                     }
                 end
 
-                tag = "<div id=\"#{randomId}\" class=\"mxgraph\" data-mxgraph=\"#{CGI::escapeHTML(JSON.generate(graphOpts))}\"></div>".html_safe
+                tag = "<div id=\"#{randomId}\" class=\"mxgraph\"#{editor} data-mxgraph=\"#{CGI::escapeHTML(JSON.generate(graphOpts))}\"></div>".html_safe
 
                 return tag if inlineStyle.empty?
 

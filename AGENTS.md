@@ -121,7 +121,7 @@ The RSpec system spec (`spec/system`) needs `rspec` + a real browser (Capybara) 
 ## How a diagram round-trip works (non-obvious)
 
 1. Macro renders HTML: `<img>` with base64 data URI (png/svg) or a
-   `<div class="mxgraph" data-mxgraph="{...}">` (xml), plus an `ondblclick="editDiagram(...)"`.
+   `<div class="mxgraph" data-mxgraph="{...}">` (xml), plus `data-drawio-*` attributes for the editor.
 2. `editDiagram` opens an iframe to `Drawio.settings.drawioUrl` (default
    `//embed.diagrams.net`) in draw.io embed mode and communicates via `postMessage`.
 3. On save the **browser** persists, not the server:
