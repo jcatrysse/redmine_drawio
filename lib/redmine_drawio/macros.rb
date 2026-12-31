@@ -500,7 +500,7 @@ EOF
                 unless saveName.nil?
                     tagType  = if DrawioSettings.svg_enabled? then 'svg' else 'img' end
                     dblClick = " ondblclick=\"editDiagram($(this).find('#{tagType}')[0],'#{saveName}',#{isDmsf}, '#{RedmineDrawio::Macros.js_safe(title)}', '#{diagramName}');\""
-                    tooltip  = " title='Double click to edit diagram'"
+                    tooltip  = " title='#{ERB::Util.html_escape(::I18n.t(:drawio_edit_hint))}'"
                     style    = " style='#{inlineStyle}cursor:pointer'"
                 end
 
@@ -520,7 +520,7 @@ EOF
                 else
                     return ActionController::Base.helpers.image_tag("data:image/png;charset=utf-8;base64,#{png}",
                                     :alt        => "Diagram #{diagramName}",
-                                    :title      => "Double click to edit diagram",
+                                    :title      => ::I18n.t(:drawio_edit_hint),
                                     :class      => "drawioDiagram",
                                     :style      => "#{inlineStyle}cursor:pointer;",
                                     :ondblclick => "editDiagram(this,'#{saveName}', #{isDmsf}, '#{RedmineDrawio::Macros.js_safe(title)}', '#{diagramName}');")
@@ -535,7 +535,7 @@ EOF
                     graphOpts['toolbar'] = "#{graphOpts['toolbar']} edit"
                     graphOpts['toolbar-buttons'] = {
                         'edit' => {
-                            'title'   => 'Edit',
+                            'title'   => ::I18n.t(:button_edit),
                             'handler' => "(function(){editDiagram($('##{randomId}'),'#{saveName}', #{isDmsf}, '#{RedmineDrawio::Macros.js_safe(title)}', '#{diagramName}');})",
                             'image'   => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABUAAAAVCAQAAAADHm0dAAAAbUlEQVQoz93NoRGAMBAAwXNIZCQlUEZKoQRkOqAESqAEJBIZiURGYh/DhKjPS4bTO3Pw2TwrK2MdOhKCIAQdtkD/4KTBwEGX8aVBQQq86LDErgZfbIAKHayw4bTOvRXCZIUQM9x1CBtCZMbzi25WtlGUbURavAAAAABJRU5ErkJggg==',
                         }

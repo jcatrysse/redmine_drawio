@@ -20,6 +20,7 @@ nl:
   drawio_dlg_hiligh: Kleur van hyperlinks
   drawio_dlg_zoom: Zoomknoppen
   drawio_dlg_initialZoom: Beginzoom
+  drawio_edit_hint: Dubbelklik om het diagram te bewerken
   drawio_warning_api_needs_to_be_enabled: Om drawio-diagrammen op te slaan moet u de REST API inschakelen in %{path}.
   field_drawio_ui: Drawio-interface
   label_drawio_ui_default: Standaard

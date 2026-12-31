@@ -22,6 +22,30 @@ class TranslationsTest < ActiveSupport::TestCase
     assert_equal({}, wrong.reject { |_, keys| keys.empty? })
   end
 
+  # The tooltip of a diagram that can be edited, whatever its format
+  def test_the_tooltips_of_a_diagram_are_in_the_language_of_the_user
+    { 'nl' => %w[Dubbelklik\ om\ het\ diagram\ te\ bewerken Bewerken], 'en' => %w[Double\ click\ to\ edit\ diagram Edit] }.each do |locale, (hint, edit)|
+      ::I18n.with_locale(locale) do
+        svg = RedmineDrawio::Macros.encapsulateSvg(+'<svg/>', '', 'a.svg', 'Wiki', 'a.svg', false)
+        assert_equal hint, Nokogiri::HTML.fragment(svg).at_css('.drawioDiagram')['title']
+        png = RedmineDrawio::Macros.encapsulatePng('', '', 'a.png', 'Wiki', 'a.png', false)
+        assert_equal hint, Nokogiri::HTML.fragment(png).at_css('img')['title']
+        xml = RedmineDrawio::Macros.encapsulateXml({}, '', 'a', 'Wiki', 'a', false)
+        assert_equal edit, JSON.parse(Nokogiri::HTML.fragment(xml).at_css('.mxgraph')['data-mxgraph'])['toolbar-buttons']['edit']['title']
+      end
+    end
+  end
+
+  def test_the_toolbar_has_every_text_in_dutch
+    english, dutch = %w[en nl].map do |locale|
+      file = File.expand_path("../../assets/javascripts/lang/drawio_jstoolbar-#{locale}.js", __dir__)
+      File.exist?(file) ? File.read(file).scan(/^Drawio\.strings\['(\w+)' *\] = ['"](.+)['"];$/).to_h : {}
+    end
+    assert_not_empty english
+    assert_equal english.keys, dutch.keys
+    assert_equal [], english.keys.select { |key| english[key] == dutch[key] }
+  end
+
   private
 
   # Every text of this plugin in one language: { 'label_x' => 'X', 'label_y.one' => 'Y' }
