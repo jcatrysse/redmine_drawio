@@ -6,6 +6,27 @@ if(!Drawio)
 Drawio.strings = {};
 
 /**
+ * Opens the editor for a diagram.
+ * @param element The element of the diagram, with the data-drawio-* attributes of the macro
+ */
+function editDiagramOf(element) {
+    var $element = $(element);
+    var image    = element;
+
+    if($element.is('.mxgraph'))
+        image = $element;
+    else if($element.is('span'))
+        image = $element.children('svg, img').not('#drawioLoader')[0];
+
+    editDiagram(image, $element.attr('data-drawio-file'), $element.attr('data-drawio-dmsf') === 'true',
+                $element.attr('data-drawio-page'), $element.attr('data-drawio-original'));
+}
+
+$(document).on('dblclick', '.drawioDiagram[data-drawio-file]', function() {
+    editDiagramOf(this);
+});
+
+/**
  * Handles editing of a diagram.
  * @param image DOM element of the diagram image
  * @param resource The filename of the diagram (with extension)

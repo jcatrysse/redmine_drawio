@@ -215,7 +215,7 @@ Every screenshot was opened and looked at. Smoke found 0 plugin GET routes (the 
 - PDF export of a diagram that has no attachment yet shows the tail of a base64 string instead of an
   image (RBPDF does not take the data: URI); same on 5.1 with master (`docs/e2e/before/pdf-export-wiki-default.png`).
   Stored diagrams are fine.
-- Notification mails carry the editor attributes (`ondblclick`, title "Double click to edit diagram") for
+- Notification mails carry the editor attributes (`data-drawio-*`, title "Double click to edit diagram") for
   recipients who may edit; inert in a mail client.
 - `RedmineDrawio::Macros.js_safe` always returns `''` (the `if` result is discarded), so `pageName` is
   always empty; saving works anyway (code reading).

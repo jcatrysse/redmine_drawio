@@ -30,7 +30,7 @@ await t.shot('note-saved', 'After saving the note diagram: a new note references
 
 await t.login('reporter');
 await t.go(`/issues/${id}`);
-const dbl = await t.page.locator('.description img.drawioDiagram').getAttribute('ondblclick');
+const dbl = await t.page.locator('.description img.drawioDiagram').getAttribute('data-drawio-file');
 if (!dbl) t.problems.push('reporter: issue diagram not editable although add_issue_notes makes the issue editable');
 await t.shot('reporter', 'reporter (add_issue_notes only): Issue#editable? is true, so the issue diagrams are editable for him too');
 

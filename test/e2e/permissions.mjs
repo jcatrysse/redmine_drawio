@@ -11,7 +11,7 @@ const t = await e2e('permissions');
 async function editable() {
   return {
     title: await t.page.locator('img.drawioDiagram').first().getAttribute('title'),
-    dbl: await t.page.locator('img.drawioDiagram').first().getAttribute('ondblclick'),
+    dbl: await t.page.locator('img.drawioDiagram').first().getAttribute('data-drawio-file'),
     settings: await t.page.evaluate(() => typeof window.Drawio !== 'undefined' && !!window.Drawio.settings),
   };
 }

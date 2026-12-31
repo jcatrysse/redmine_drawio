@@ -186,6 +186,15 @@ module RedmineDrawio
       assert_includes result, 'trailing', 'trailing markup must survive serialization'
     end
 
+    def test_keeps_a_label_with_a_body_around_it
+      svg = '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject>' \
+            '<body xmlns="http://www.w3.org/1999/xhtml" class="x" onload="run()"><p>a <small>label</small></p></body>' \
+            '</foreignObject></svg>'
+      result = Macros.adaptSvg(svg, nil)
+      assert_no_match(/<body|onload/, result)
+      assert_equal 'a label', Nokogiri::HTML5.fragment(result).at_css('foreignObject div.x p').text
+    end
+
     # An iframe never reaches the page, so it cannot swallow anything either
     def test_removes_iframe_without_swallowing_trailing_markup
       svg = '<svg xmlns="http://www.w3.org/2000/svg">' \
@@ -207,5 +216,48 @@ module RedmineDrawio
       assert_not_includes result, '</br>'
     end
 
+    # A browser ends a comment earlier than the XML parser does
+    def test_removes_comments_and_processing_instructions
+      markup = '<image href="x.png" onerror="run()"/>'
+      svg = %(<!--><image/>--><svg xmlns="http://www.w3.org/2000/svg"><!-->#{markup}--><?x >#{markup}?>) +
+            %(<g><!-- <a> --><rect/></g></svg><!-->#{markup}-->)
+      result = Macros.adaptSvg(svg, nil)
+      assert_no_match(/onerror|<!--|<\?/, result)
+      assert_equal %w[g rect svg], elements(result)
+    end
+
+    # A browser reads the content of a CDATA section in a label as markup
+    def test_keeps_the_text_of_a_cdata_section_as_text
+      svg = '<svg xmlns="http://www.w3.org/2000/svg"><style><![CDATA[g > rect { fill: red; }]]></style><foreignObject>' \
+            '<div xmlns="http://www.w3.org/1999/xhtml"><![CDATA[a <b onclick="run()">label</b>]]></div></foreignObject></svg>'
+      result = Macros.adaptSvg(svg, nil)
+      assert_not_includes result, 'CDATA'
+      page = Nokogiri::HTML5.fragment(result)
+      assert_equal %w[div foreignObject style svg], elements(result)
+      assert_equal 'a <b onclick="run()">label</b>', page.at_css('div').text
+      assert_equal 'g > rect { fill: red; }', page.at_css('style').text
+    end
+
+    def test_checks_the_css_of_a_cdata_section
+      result = Macros.adaptSvg('<svg><style><![CDATA[rect{behavior:url(x.htc)}]]></style><rect/></svg>', nil)
+      assert_no_match(/style>|behavior/, result)
+    end
+
+    # The copy of a <use> is part of the page, wherever its target is
+    def test_use_refers_only_to_the_diagram_itself
+      svg = '<svg xmlns:xlink="http://www.w3.org/1999/xlink"><use href="#shape"/><use xlink:href="#shape2"/>' \
+            '<use id="a" href="/attachments/download/1/x.svg#a"/><use id="b" xlink:href="https://example.com/x.svg#a"/></svg>'
+      result = Macros.adaptSvg(svg, nil)
+      assert_includes result, 'href="#shape"'
+      assert_includes result, 'xlink:href="#shape2"'
+      assert_not_includes result, 'x.svg'
+    end
+
+    private
+
+    # The elements a browser sees, sorted
+    def elements(html)
+      Nokogiri::HTML5.fragment(html).css('*').map(&:name).uniq.sort
+    end
   end
 end

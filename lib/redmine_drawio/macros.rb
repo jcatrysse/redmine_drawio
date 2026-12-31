@@ -463,6 +463,7 @@ EOF
                 div span p br b strong i em u s strike sub sup font a ul ol li dl dt dd
                 table thead tbody tfoot tr td th caption col colgroup hr pre code blockquote
                 h1 h2 h3 h4 h5 h6 img
+                small big center tt ins del mark kbd samp var cite q mjx-container
             ].freeze
             # Attributes that hold a URL: only fragments, http(s), mailto, relative URLs and
             # data: images are kept
@@ -471,7 +472,18 @@ EOF
             SVG_UNSAFE_CSS = /javascript:|vbscript:|expression\s*\(|behavior\s*:|-moz-binding|@import/i
 
             def sanitizeSvg(doc)
+                # A browser reads comments, processing instructions and CDATA by other rules
+                # than the XML parser. The text of a CDATA section, often a style sheet, stays.
+                doc.traverse do |node|
+                    if node.cdata?
+                        node.replace(Nokogiri::XML::Text.new(node.content, doc.document))
+                    elsif node.comment? || node.processing_instruction?
+                        node.remove
+                    end
+                end
                 doc.xpath('.//*').each do |node|
+                    # The body around a label would give its attributes to the body of the page
+                    node.name = 'div' if node.name.casecmp('body').zero?
                     if !SVG_ALLOWED_ELEMENTS.include?(node.name.downcase) ||
                        (node.name.casecmp('style').zero? && node.content =~ SVG_UNSAFE_CSS)
                         node.remove
@@ -483,6 +495,8 @@ EOF
                         value = attr.value.gsub(/[\x00-\x20\x7f]/, '')
                         if name.start_with?('on') ||
                            (SVG_URL_ATTRIBUTES.include?(name) && value !~ SVG_SAFE_URL) ||
+                           # <use> copies its target into the page: only from the diagram itself
+                           (node.name.casecmp('use').zero? && name == 'href' && !value.start_with?('#')) ||
                            (name == 'style' && attr.value =~ SVG_UNSAFE_CSS)
                             attr.remove
                         end
@@ -491,23 +505,36 @@ EOF
                 doc
             end
 
+            # The attributes in which drawioEditor.js finds what to edit
+            def editorAttributes(diagramName, title, saveName, isDmsf)
+                {
+                    'data-drawio-file'     => saveName,
+                    'data-drawio-original' => diagramName,
+                    'data-drawio-page'     => js_safe(title),
+                    'data-drawio-dmsf'     => isDmsf
+                }
+            end
+
+            def htmlAttributes(attributes)
+                attributes.map { |name, value| " #{name}=\"#{ERB::Util.html_escape(value)}\"" }.join
+            end
+
             def encapsulateSvg(svg, inlineStyle, diagramName, title, saveName, isDmsf)
-                dblClick = ""
+                editor   = ""
                 tooltip  = ""
                 style    = ""
                 style    = " style='#{inlineStyle}'" unless inlineStyle.blank?
 
                 unless saveName.nil?
-                    tagType  = if DrawioSettings.svg_enabled? then 'svg' else 'img' end
-                    dblClick = " ondblclick=\"editDiagram($(this).find('#{tagType}')[0],'#{saveName}',#{isDmsf}, '#{RedmineDrawio::Macros.js_safe(title)}', '#{diagramName}');\""
+                    editor   = htmlAttributes(editorAttributes(diagramName, title, saveName, isDmsf))
                     tooltip  = " title='#{ERB::Util.html_escape(::I18n.t(:drawio_edit_hint))}'"
                     style    = " style='#{inlineStyle}cursor:pointer'"
                 end
 
                 if DrawioSettings.svg_enabled?
-                    "<span class='drawioDiagram'#{style}#{tooltip}#{dblClick}>#{svg.force_encoding("UTF-8")}</span>".html_safe
+                    "<span class='drawioDiagram'#{style}#{tooltip}#{editor}>#{svg.force_encoding("UTF-8")}</span>".html_safe
                 else
-                    "<span class='drawioDiagram'#{style}#{tooltip}#{dblClick}><img src='data:image/svg+xml;base64,#{Base64.strict_encode64(svg.force_encoding("UTF-8"))}'></span>".html_safe
+                    "<span class='drawioDiagram'#{style}#{tooltip}#{editor}><img src='data:image/svg+xml;base64,#{Base64.strict_encode64(svg.force_encoding("UTF-8"))}'></span>".html_safe
                 end
             end
 
@@ -523,26 +550,29 @@ EOF
                                     :title      => ::I18n.t(:drawio_edit_hint),
                                     :class      => "drawioDiagram",
                                     :style      => "#{inlineStyle}cursor:pointer;",
-                                    :ondblclick => "editDiagram(this,'#{saveName}', #{isDmsf}, '#{RedmineDrawio::Macros.js_safe(title)}', '#{diagramName}');")
+                                    **editorAttributes(diagramName, title, saveName, isDmsf))
                 end
             end
 
             def encapsulateXml(graphOpts, inlineStyle, diagramName, title, saveName, isDmsf)
                 randomId = 'dg_'+('a'..'z').to_a.shuffle[0,8].join
 
+                editor   = ""
+
                 unless saveName.nil?
+                    editor = htmlAttributes(editorAttributes(diagramName, title, saveName, isDmsf))
                     # Diagram is editable, add toolbar declarations for editing
                     graphOpts['toolbar'] = "#{graphOpts['toolbar']} edit"
                     graphOpts['toolbar-buttons'] = {
                         'edit' => {
                             'title'   => ::I18n.t(:button_edit),
-                            'handler' => "(function(){editDiagram($('##{randomId}'),'#{saveName}', #{isDmsf}, '#{RedmineDrawio::Macros.js_safe(title)}', '#{diagramName}');})",
+                            'handler' => "(function(){editDiagramOf($('##{randomId}')[0]);})",
                             'image'   => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABUAAAAVCAQAAAADHm0dAAAAbUlEQVQoz93NoRGAMBAAwXNIZCQlUEZKoQRkOqAESqAEJBIZiURGYh/DhKjPS4bTO3Pw2TwrK2MdOhKCIAQdtkD/4KTBwEGX8aVBQQq86LDErgZfbIAKHayw4bTOvRXCZIUQM9x1CBtCZMbzi25WtlGUbURavAAAAABJRU5ErkJggg==',
                         }
                     }
                 end
 
-                tag = "<div id=\"#{randomId}\" class=\"mxgraph\" data-mxgraph=\"#{CGI::escapeHTML(JSON.generate(graphOpts))}\"></div>".html_safe
+                tag = "<div id=\"#{randomId}\" class=\"mxgraph\"#{editor} data-mxgraph=\"#{CGI::escapeHTML(JSON.generate(graphOpts))}\"></div>".html_safe
 
                 return tag if inlineStyle.empty?
 
