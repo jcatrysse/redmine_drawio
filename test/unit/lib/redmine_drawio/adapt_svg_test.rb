@@ -231,12 +231,74 @@ module RedmineDrawio
       page = Nokogiri::HTML5.fragment(result)
       assert_equal %w[div foreignObject style svg], elements(result)
       assert_equal 'a <b onclick="run()">label</b>', page.at_css('div').text
-      assert_equal 'g > rect { fill: red; }', page.at_css('style').text
+      assert_match(/\Ag > rect:where\(\S+ \*\)\{ fill: red; \}\z/, page.at_css('style').text)
     end
 
     def test_checks_the_css_of_a_cdata_section
       result = Macros.adaptSvg('<svg><style><![CDATA[rect{behavior:url(x.htc)}]]></style><rect/></svg>', nil)
       assert_no_match(/style>|behavior/, result)
+    end
+
+    # Everything a diagram shows is in the file itself
+    def test_removes_addresses_outside_the_diagram
+      svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">' \
+            '<image href="https://example.com/a.png"/><image xlink:href="/attachments/download/1/a.png"/>' \
+            '<filter id="f"><feImage href="//example.com/a.png"/></filter><linearGradient id="g" xlink:href="https://example.com/a.svg#g"/>' \
+            '<rect fill="url(https://example.com/a.svg#g)" mask="u\72l(//example.com/a.svg#m)" clip-path="url(\'a.svg#c\')"/>' \
+            '<foreignObject><table xmlns="http://www.w3.org/1999/xhtml" background="https://example.com/a.png"><tr><td>x</td></tr></table>' \
+            '<img xmlns="http://www.w3.org/1999/xhtml" src="a.png" srcset="data:image/png;base64,AAAA 1x, https://example.com/a.png 2x"/>' \
+            '<a xmlns="http://www.w3.org/1999/xhtml" href="#x" ping="#x https://example.com/">x</a></foreignObject></svg>'
+      result = Macros.adaptSvg(svg, nil)
+      assert_no_match(/example\.com|a\.png|a\.svg/, result)
+      assert_equal %w[a feImage filter foreignObject image img linearGradient rect svg table tbody td tr], elements(result)
+    end
+
+    def test_removes_addresses_outside_the_diagram_from_css
+      css = '@\69mport "https://example.com/a.css"; @import url(a.css); @namespace url(https://example.com/); ' \
+            '.a{fill:red;background:u\72l( "https://example.com/a.png" )} .b{cursor:url(//example.com/a.cur),auto} ' \
+            '.c{background:image-set("a.png" 1x)} @media print{.d{mask:url(a.svg#m);fill:blue}}'
+      result = Macros.adaptSvg("<svg><style>#{css}</style>" \
+                               '<rect style="fill:red;background:url(https://example.com/a.png)"/></svg>', nil)
+      assert_no_match(/@import|@\\69|@namespace|url\(|image-set/, result)
+      style = Nokogiri::HTML5.fragment(result).at_css('style').text
+      assert_match(/\.a\S* \S*\{fill:red;/, style)
+      assert_match(/@media\s+print\{\.d\S* \S*\{\S*fill:blue\}\}/, style)
+      assert_includes result, 'style="fill:red;'
+    end
+
+    def test_keeps_the_images_fonts_and_parts_of_the_diagram_itself
+      style = 'background:url(data:image/png;base64,AAAA);fill:url(#g);stroke:rgb(1, 2, 3)'
+      css   = '@font-face{font-family:x;src:url(data:font/woff2;base64,AAAA)}'
+      svg   = "<svg><style>#{css}</style>" \
+              '<image href="data:image/svg+xml;base64,PHN2Zy8+"/><image href="data:image/jpeg;base64,AAAA"/>' \
+              "<rect fill=\"url(#g)\" filter=\"url('#f')\" style=\"#{style}\"/></svg>"
+      page = Nokogiri::HTML5.fragment(Macros.adaptSvg(svg, nil))
+      assert_equal %w[data:image/svg+xml;base64,PHN2Zy8+ data:image/jpeg;base64,AAAA], page.css('image').map { |image| image['href'] }
+      assert_equal ['url(#g)', "url('#f')", style], %w[fill filter style].map { |name| page.at_css('rect')[name] }
+      assert_includes page.at_css('style').text, 'src:url(data:font/woff2;base64,AAAA)'
+    end
+
+    # The style sheet of an inlined diagram applies to the page
+    def test_limits_a_style_sheet_to_the_diagram
+      css = ':root{--c:red} a, [x=","] &gt; b::before{c:d} @media print{p{c:d}} @layer a, b; ' \
+            'i{body:not(&amp;){c:d}} @scope (body){p{c:d}} @keyframes k{from{c:d}} /* x */'
+      page  = Nokogiri::HTML5.fragment(Macros.adaptSvg("<svg class=\"x\"><style>#{css}</style></svg>", nil))
+      scope = page.at_css('svg')['class'][/\Ax (dg_[a-z]{8})\z/, 1]
+      assert scope
+      assert_equal ['.S:where(.S,.S *){--c:red}',
+                    'a:where(.S,.S *), [x=","] > b:where(.S,.S *)::before{c:d}',
+                    '@media print{p:where(.S,.S *){c:d}}',
+                    '@keyframes k{from{c:d}}'],
+                   page.at_css('style').text.gsub(scope, 'S').squeeze(' ').split("\n")
+    end
+
+    # A browser does not decode the &gt; of a style sheet between HTML elements
+    def test_moves_a_style_sheet_out_of_a_label
+      svg = '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><div xmlns="http://www.w3.org/1999/xhtml">' \
+            '<style>p &gt; b{c:d}</style><p><b>x</b></p></div></foreignObject></svg>'
+      page = Nokogiri::HTML5.fragment(Macros.adaptSvg(svg, nil))
+      assert_match(/\Ap > b:where/, page.at_css('svg > style').text)
+      assert_nil page.at_css('div style')
     end
 
     # The copy of a <use> is part of the page, wherever its target is
