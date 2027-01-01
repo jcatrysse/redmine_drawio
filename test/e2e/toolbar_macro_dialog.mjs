@@ -51,6 +51,21 @@ const dlg2 = t.page.locator('#dlg_redmine_drawio');
 await dlg2.waitFor({ state: 'visible' });
 if (!(await dlg2.locator('input[value=svg]').count())) t.problems.push('svg not offered while enabled');
 await t.shot('dialog-svg-issue', 'New issue form: the same button; with svg enabled the dialog offers SVG', { full: false });
+
+// on a phone every type keeps its name beside its button
+await t.page.setViewportSize({ width: 400, height: 900 });
+await t.go('/projects/e2e-project/issues/new');
+await t.page.locator('.jstb_drawio_attach').first().click();
+await dlg2.waitFor({ state: 'visible' });
+const apart = await dlg2.locator('input[name=drawio_diagType]').evaluateAll(radios => radios.filter(radio => {
+  const name = document.createRange();
+  name.selectNodeContents(radio.nextSibling);
+  const [button, text] = [radio.getBoundingClientRect(), name.getBoundingClientRect()];
+  return button.width > 30 || text.top > button.bottom || text.left < button.right;
+}).map(radio => radio.value));
+if (apart.length) t.problems.push(`at 400 px the name is not beside the button of: ${apart}`);
+await t.shot('dialog-narrow', 'The same dialog on a phone: every type has its name beside its button', { full: false });
+await t.page.setViewportSize({ width: 1366, height: 900 });
 await t.page.locator('.ui-dialog-titlebar-close').first().click();
 
 await setDrawioSettings(t, { url: '//embed.diagrams.net', svg: false });

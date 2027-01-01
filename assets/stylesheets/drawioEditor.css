@@ -28,6 +28,11 @@ input[readonly].drawio {
     background-color: #EAEAEA;
 }
 
+/* On a narrow screen Redmine makes every input of a form as wide as the form, except the checkboxes */
+#drawio_form input[type=radio] {
+    width: auto;
+}
+
 /* Hide the spinner in numeric inputs */
 #drawio_form input.digits::-webkit-outer-spin-button,
 #drawio_form input.digits::-webkit-inner-spin-button {
