@@ -1,5 +1,6 @@
 # encoding: utf-8
 require 'base64'
+require 'crass'
 require 'redmine'
 require 'json'
 
@@ -465,11 +466,21 @@ EOF
                 h1 h2 h3 h4 h5 h6 img
                 small big center tt ins del mark kbd samp var cite q mjx-container
             ].freeze
-            # Attributes that hold a URL: only fragments, http(s), mailto, relative URLs and
-            # data: images are kept
+            # Attributes that hold a URL: the href of a link keeps fragments, http(s), mailto,
+            # relative URLs and data: images, the others load what they refer to
             SVG_URL_ATTRIBUTES = %w[href src action formaction background poster data].freeze
+            # Attributes that hold a list of URLs: a diagram needs none
+            SVG_URL_LISTS = %w[srcset ping].freeze
             SVG_SAFE_URL = %r{\A(?:\#|https?:|mailto:|data:image/(?:png|jpe?g|gif|webp);|[^:]*\z)}i
-            SVG_UNSAFE_CSS = /javascript:|vbscript:|expression\s*\(|behavior\s*:|-moz-binding|@import/i
+            # What a diagram may load: its own parts, and images and fonts it carries itself
+            SVG_OWN_URL  = %r{\A(?:\#|data:image/(?:png|jpe?g|gif|webp|svg\+xml)[;,])}i
+            SVG_FONT_URL = %r{\Adata:(?:font/|application/(?:x-)?font-)}i
+            SVG_UNSAFE_CSS = /javascript:|vbscript:|expression\s*\(|behavior\s*:|-moz-binding/i
+            # CSS functions that load a URL given as a string
+            SVG_CSS_LOADERS = %w[src image image-set -webkit-image-set].freeze
+            # The at-rules a style sheet keeps: groups of rules, and rules without a selector
+            SVG_CSS_GROUPS = %w[media supports container layer].freeze
+            SVG_CSS_RULES  = %w[font-face keyframes -webkit-keyframes].freeze
             # Classes by which the scripts of diagrams.net and of this plugin find their own elements
             SVG_SCRIPT_CLASS = /\A(?:mx|ge[A-Z]|drawio)/
 
@@ -491,23 +502,126 @@ EOF
                         node.remove
                         next
                     end
+                    link = node.name.casecmp('a').zero?
                     node.attribute_nodes.each do |attr|
                         name  = attr.name.downcase.split(':').last # xlink:href, with or without a bound prefix
                         # browsers ignore whitespace and control characters inside a scheme
                         value = attr.value.gsub(/[\x00-\x20\x7f]/, '')
                         # scripts of the page act on data-* attributes, a diagram needs none
-                        if name.start_with?('on', 'data-') ||
-                           (SVG_URL_ATTRIBUTES.include?(name) && value !~ SVG_SAFE_URL) ||
+                        if name.start_with?('on', 'data-') || SVG_URL_LISTS.include?(name) ||
+                           (SVG_URL_ATTRIBUTES.include?(name) && value !~ (link && name == 'href' ? SVG_SAFE_URL : SVG_OWN_URL)) ||
                            # <use> copies its target into the page: only from the diagram itself
                            (node.name.casecmp('use').zero? && name == 'href' && !value.start_with?('#')) ||
                            (name == 'style' && attr.value =~ SVG_UNSAFE_CSS)
                             attr.remove
                         elsif name == 'class'
                             attr.value = attr.value.split.grep_v(SVG_SCRIPT_CLASS).join(' ')
+                        elsif name != 'content' && (css = ownCss(attr.value)) != attr.value
+                            # fill, filter, mask, ... hold a CSS value as well
+                            name == 'style' ? attr.value = css : attr.remove
                         end
                     end
                 end
+                scopeStyles(doc)
                 doc
+            end
+
+            # Limits the style sheets in a diagram to the diagram: inlined in the page, they
+            # apply to all of it
+            def scopeStyles(doc)
+                root   = doc.element_children.first
+                styles = doc.xpath('.//*').select { |node| node.name.casecmp('style').zero? }
+                return if styles.empty?
+
+                scope = 'dg_'+('a'..'z').to_a.shuffle[0,8].join
+                doc.element_children.each { |node| node['class'] = [node['class'], scope].compact.join(' ') }
+                styles.each do |node|
+                    node.content = scopeRules(Crass::Parser.new(ownCssTokens(node.content)).consume_rules(:top_level => true), scope)
+                end
+                # In a label, a browser does not decode &gt; in a style sheet: put them in the root
+                return if styles.none? { |node| node.content =~ /[<>&]/ }
+
+                styles.reverse_each { |node| root.prepend_child(node.unlink) }
+            end
+
+            def scopeRules(rules, scope)
+                rules.map do |rule|
+                    # without a block there is nothing to limit (@import, @namespace, ...)
+                    next if rule[:block].nil?
+
+                    prelude = rule[:prelude]
+                    if rule[:node] == :qualified_rule
+                        # a nested rule can select outside the diagram
+                        next if rule[:block].any? { |node| node[:node] == :simple_block && node[:start] == '{' }
+
+                        "#{scopeSelectors(prelude, scope)}{#{Crass::Parser.stringify(rule[:block])}}"
+                    elsif SVG_CSS_GROUPS.include?(rule[:name].downcase)
+                        group = scopeRules(Crass::Parser.new(rule[:block]).consume_rules, scope)
+                        "@#{rule[:name].downcase} #{Crass::Parser.stringify(prelude)}{#{group}}"
+                    elsif SVG_CSS_RULES.include?(rule[:name].downcase)
+                        "@#{rule[:name].downcase} #{Crass::Parser.stringify(prelude)}{#{Crass::Parser.stringify(rule[:block])}}"
+                    end
+                end.compact.join("\n")
+            end
+
+            # Adds the scope to what each selector selects, without a change of its specificity
+            def scopeSelectors(prelude, scope)
+                prelude.slice_when { |node, _| node[:node] == :comma }.map do |selector|
+                    comma = selector.pop if selector.last[:node] == :comma
+                    selector.pop while selector.any? && selector.last[:node] == :whitespace
+                    pseudo = selector.each_index.find do |i|
+                        following = selector[i + 1]
+                        next if selector[i][:node] != :colon || following.nil?
+
+                        # the root of the diagram, not that of the page
+                        if following[:node] == :ident && following[:value].casecmp('root').zero? && (i.zero? || selector[i - 1][:node] != :colon)
+                            selector[i, 2] = [{ :node => :delim, :raw => '.' }, { :node => :ident, :raw => scope }]
+                            next
+                        end
+                        following[:node] == :colon ||
+                            (following[:node] == :ident && following[:value] =~ /\A(?:before|after|first-line|first-letter)\z/i)
+                    end || selector.size
+                    "#{Crass::Parser.stringify(selector[0...pseudo])}:where(.#{scope},.#{scope} *)" \
+                        "#{Crass::Parser.stringify(selector[pseudo..-1])}#{',' if comma}"
+                end.join
+            end
+
+            # The CSS without the addresses that a diagram may not load
+            def ownCss(css)
+                return css unless css =~ /\\|url|src|image/i
+
+                tokens = Crass::Tokenizer.tokenize(css, :preserve_comments => true)
+                own    = ownCssTokens(tokens)
+                own == tokens ? css : Crass::Parser.stringify(own)
+            end
+
+            # A browser ignores a declaration with an unknown function
+            def ownCssTokens(css)
+                tokens = css.is_a?(String) ? Crass::Tokenizer.tokenize(css) : css
+                tokens.each_with_index.flat_map do |token, i|
+                    removed = { :node => :function, :value => 'removed', :raw => 'removed(' }
+                    case token[:node]
+                    when :url, :bad_url
+                        next token if token[:node] == :url && ownUrl?(token[:value])
+
+                        [removed, { :node => :')', :raw => ')' }]
+                    when :function
+                        name = token[:value].downcase
+                        next removed if SVG_CSS_LOADERS.include?(name)
+                        next token unless name == 'url'
+
+                        j = i + 1
+                        j += 1 while tokens[j] && [:whitespace, :comment].include?(tokens[j][:node])
+                        tokens[j] && tokens[j][:node] == :string && ownUrl?(tokens[j][:value]) ? token : removed
+                    else
+                        token
+                    end
+                end
+            end
+
+            def ownUrl?(url)
+                url = url.gsub(/[\x00-\x20\x7f]/, '')
+                url.match?(SVG_OWN_URL) || url.match?(SVG_FONT_URL)
             end
 
             # The attributes in which drawioEditor.js finds what to edit
