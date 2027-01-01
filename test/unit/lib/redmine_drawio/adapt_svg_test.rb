@@ -186,6 +186,20 @@ module RedmineDrawio
       assert_includes result, 'trailing', 'trailing markup must survive serialization'
     end
 
+    # The scripts of the page act on data attributes and on classes of their own
+    def test_removes_data_attributes_and_the_classes_of_the_scripts
+      svg = '<svg xmlns="http://www.w3.org/2000/svg" class="ge-export-svg-auto" data-x="1" content="&lt;mxfile/&gt;">' \
+            '<g data-cell-id="2" class="node gear"><foreignObject>' \
+            '<div xmlns="http://www.w3.org/1999/xhtml" class="nodeLabel&#9;mxgraph geDiagramContainer" data-mxgraph="{}">a</div>' \
+            '<span xmlns="http://www.w3.org/1999/xhtml" class="drawioDiagram" DATA-drawio-file="b.png">b</span>' \
+            '<a xmlns="http://www.w3.org/1999/xhtml" href="/projects" data-method="post">c</a></foreignObject></g></svg>'
+      page = Nokogiri::HTML5.fragment(Macros.adaptSvg(svg, nil))
+      assert_empty page.css('*').flat_map { |element| element.attributes.keys }.grep(/\Adata-/i)
+      assert_equal ['ge-export-svg-auto', 'node gear', 'nodeLabel', ''], page.css('[class]').map { |element| element['class'] }
+      assert_equal '<mxfile/>', page.at_css('svg')['content']
+      assert_equal %w[a b c], page.text.split
+    end
+
     def test_keeps_a_label_with_a_body_around_it
       svg = '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject>' \
             '<body xmlns="http://www.w3.org/1999/xhtml" class="x" onload="run()"><p>a <small>label</small></p></body>' \
