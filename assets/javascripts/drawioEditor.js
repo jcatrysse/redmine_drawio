@@ -13,6 +13,8 @@ function editDiagramOf(element) {
     var $element = $(element);
     var image    = element;
 
+    if(!$element.is('[data-drawio-file]')) return;
+
     if($element.is('.mxgraph'))
         image = $element;
     else if($element.is('span'))
@@ -22,8 +24,20 @@ function editDiagramOf(element) {
                 $element.attr('data-drawio-page'), $element.attr('data-drawio-original'));
 }
 
+/**
+ * The handler of the edit button in the toolbar of an XML diagram.
+ * @param id The id of the element of the diagram
+ */
+function editHandlerOf(id) {
+    return function() {
+        editDiagramOf(document.getElementById(id));
+    };
+}
+
 $(document).on('dblclick', '.drawioDiagram[data-drawio-file]', function() {
-    editDiagramOf(this);
+    // Only the element of the macro, not one inside a diagram
+    if(!$(this).parent().closest('.drawioDiagram, .mxgraph').length)
+        editDiagramOf(this);
 });
 
 /**
@@ -734,8 +748,8 @@ window.onDrawioViewerLoad = function() {
     // The 'toolbar-buttons' configuration option expects a function in the `handler` option.
     // But in the 'data-mxgraph' attribute the JSON is a string, which is converted to an object,
     // so a literal function name o even an function expression will raise an error.
-    // The only solution is to express the handler as an expression in a string, but this requires
-    // a small patch in the `addToolbar` function.
+    // The only solution is to give the id of the diagram as the handler, but this requires a small
+    // patch in the `addToolbar` function. The string is never evaluated: it may come from a diagram.
     // To not keep a patched version of the `viewer-static.min.js` file, I will patch it runtime.
     // Maybe it will broke in the future, but for now is working.
 
@@ -748,7 +762,7 @@ window.onDrawioViewerLoad = function() {
 
     var code = GraphViewer.prototype[funcName].toString();
     var searchRegex = /mxEvent\.addListener\(([a-zA-Z]+),"click",([a-zA-Z]+)\)/;
-    var replaceRules = "mxEvent.addListener($1,\"click\",(typeof($2)==='string'?eval($2):$2))";
+    var replaceRules = "mxEvent.addListener($1,\"click\",(typeof($2)==='string'?editHandlerOf($2):$2))";
 
     code = code.replace(searchRegex, replaceRules);
     // Apply the patch

@@ -40,7 +40,14 @@ module RedmineDrawio
       element = diagram("#{NAME}.xml", 'div.mxgraph')
       assert_editor_attributes element, 'xml'
       handler = JSON.parse(element['data-mxgraph'])['toolbar-buttons']['edit']['handler']
-      assert_equal "(function(){editDiagramOf($('##{element['id']}')[0]);})", handler
+      assert_match(/\Adg_[a-z]{8}\z/, handler)
+      assert_equal element['id'], handler
+    end
+
+    def test_the_handler_of_a_toolbar_button_is_never_run_as_a_script
+      script = File.read(File.expand_path('../../../../assets/javascripts/drawioEditor.js', __dir__))
+      assert_includes script, "typeof($2)==='string'?editHandlerOf($2):$2"
+      assert_not_includes script, 'eval($2)'
     end
 
     def test_a_diagram_the_reader_may_not_edit

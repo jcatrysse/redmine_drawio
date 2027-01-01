@@ -467,6 +467,8 @@ EOF
             SVG_URL_ATTRIBUTES = %w[href src action formaction background poster data].freeze
             SVG_SAFE_URL = %r{\A(?:\#|https?:|mailto:|data:image/(?:png|jpe?g|gif|webp);|[^:]*\z)}i
             SVG_UNSAFE_CSS = /javascript:|vbscript:|expression\s*\(|behavior\s*:|-moz-binding|@import/i
+            # Classes by which the scripts of diagrams.net and of this plugin find their own elements
+            SVG_SCRIPT_CLASS = /\A(?:mx|ge[A-Z]|drawio)/
 
             def sanitizeSvg(doc)
                 # A browser reads comments, processing instructions and CDATA by other rules
@@ -490,12 +492,15 @@ EOF
                         name  = attr.name.downcase.split(':').last # xlink:href, with or without a bound prefix
                         # browsers ignore whitespace and control characters inside a scheme
                         value = attr.value.gsub(/[\x00-\x20\x7f]/, '')
-                        if name.start_with?('on') ||
+                        # scripts of the page act on data-* attributes, a diagram needs none
+                        if name.start_with?('on', 'data-') ||
                            (SVG_URL_ATTRIBUTES.include?(name) && value !~ SVG_SAFE_URL) ||
                            # <use> copies its target into the page: only from the diagram itself
                            (node.name.casecmp('use').zero? && name == 'href' && !value.start_with?('#')) ||
                            (name == 'style' && attr.value =~ SVG_UNSAFE_CSS)
                             attr.remove
+                        elsif name == 'class'
+                            attr.value = attr.value.split.grep_v(SVG_SCRIPT_CLASS).join(' ')
                         end
                     end
                 end
@@ -563,7 +568,7 @@ EOF
                     graphOpts['toolbar-buttons'] = {
                         'edit' => {
                             'title'   => 'Edit',
-                            'handler' => "(function(){editDiagramOf($('##{randomId}')[0]);})",
+                            'handler' => randomId, # see onDrawioViewerLoad in drawioEditor.js
                             'image'   => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABUAAAAVCAQAAAADHm0dAAAAbUlEQVQoz93NoRGAMBAAwXNIZCQlUEZKoQRkOqAESqAEJBIZiURGYh/DhKjPS4bTO3Pw2TwrK2MdOhKCIAQdtkD/4KTBwEGX8aVBQQq86LDErgZfbIAKHayw4bTOvRXCZIUQM9x1CBtCZMbzi25WtlGUbURavAAAAABJRU5ErkJggg==',
                         }
                     }
