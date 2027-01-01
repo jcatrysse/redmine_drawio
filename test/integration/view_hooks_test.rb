@@ -84,6 +84,13 @@ module RedmineDrawio
       assert_select 'label[for=pref_drawio_ui]'
     end
 
+    # Every browser has TextDecoder, which the editor uses to read a diagram
+    test 'an editable page loads the editor without a polyfill of TextDecoder' do
+      render_wiki_page(rest_api_enabled: '1')
+      assert_select 'script[src*="drawioEditor"]'
+      assert_select 'script[src*="encoding"]', 0
+    end
+
     private
 
     def render_wiki_page(rest_api_enabled:)

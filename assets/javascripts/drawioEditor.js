@@ -758,7 +758,6 @@ var Base64Binary = {
      */
     arrayBufferToString: function(buffer) {
         var arr = new Uint8Array(buffer);
-        // See https://github.com/inexorabletash/text-encoding
         var str = new TextDecoder('utf-8').decode(arr);
 
         return str;

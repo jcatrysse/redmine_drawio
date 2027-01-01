@@ -58,8 +58,6 @@ module RedmineDrawio
         EOF
 
         header << inline
-        header << javascript_include_tag("encoding-indexes.js", :plugin => "redmine_drawio")
-        header << javascript_include_tag("encoding.min.js", :plugin => "redmine_drawio")
         header << javascript_include_tag("drawioEditor.js", :plugin => "redmine_drawio")
         header << javascript_include_tag("lang/drawio_jstoolbar-en.js", :plugin => "redmine_drawio")
         header << javascript_include_tag("lang/drawio_jstoolbar-#{current_language.to_s.downcase}.js", :plugin => "redmine_drawio") if lang_supported? current_language.to_s.downcase
